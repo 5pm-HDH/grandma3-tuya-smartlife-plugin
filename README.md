@@ -4,6 +4,8 @@ This repository contains a grandMA3 onPC plugin that controls Tuya/SmartLife WiF
 
 The Lua plugin talks to a small local Python HTTP server on `127.0.0.1`, which avoids shell quoting issues across macOS and Windows and keeps live action commands responsive.
 
+The plugin sends `POST /dispatch` first and only starts the local server if that request fails. Once the server is up, subsequent calls go straight to the local HTTP endpoint.
+
 The plugin supports two setup paths:
 
 - import a prebuilt TinyTuya `snapshot.json`
@@ -103,6 +105,16 @@ On Windows:
 C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\.venv\Scripts\python.exe
 ```
 
+On Windows, the plugin will try `pythonw.exe` from the same virtualenv first so the local helper server can start without opening a visible console window. If that does not work on a given machine, it automatically falls back to `python.exe`.
+
+You normally do not need to install `pythonw` separately. A standard Windows CPython installation includes it, and a normal virtualenv created from that installation usually exposes it here:
+
+```bat
+C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\.venv\Scripts\pythonw.exe
+```
+
+If `pythonw.exe` is missing, recreate the virtualenv from a standard Python.org Windows installation and rerun `install.bat`.
+
 If you want to create the venv manually, the steps are:
 
 ```bash
@@ -116,6 +128,24 @@ If grandMA3 ever points at the wrong interpreter, run the plugin and use `Set Py
 ```text
 Plugin "SmartLife RGB" "set_python path='$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/.venv/bin/python'"
 ```
+
+## Runtime behavior
+
+- The plugin talks to a local HTTP server on `127.0.0.1:9123` by default.
+- Live action commands such as `on`, `off`, `rgb`, and `white` are handled through that local server.
+- The plugin tries the dispatch request first and only performs server startup if the request fails.
+- On Windows, server startup prefers `pythonw.exe` and falls back to `python.exe` if needed.
+
+## Logs
+
+Useful log files:
+
+- plugin debug log:
+  - macOS / Linux: `$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/smartlife_rgb_debug.log`
+  - Windows: `C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\smartlife_rgb_debug.log`
+- Python helper server log:
+  - macOS / Linux: `$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/smartlife_bridge_server.log`
+  - Windows: `C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\smartlife_bridge_server.log`
 
 ## Interactive use
 

@@ -137,16 +137,18 @@ local function shell_quote(value)
     return "'" .. text .. "'"
 end
 
-local function server_python_path()
+local function server_python_candidates()
     local config = load_config()
     local python_path = tostring(config.settings.python or "python3")
+    local candidates = {}
     if IS_WINDOWS then
         local pythonw_path = string.gsub(python_path, "python%.exe$", "pythonw.exe")
         if pythonw_path ~= python_path and file_exists(pythonw_path) then
-            return pythonw_path
+            table.insert(candidates, pythonw_path)
         end
     end
-    return python_path
+    table.insert(candidates, python_path)
+    return candidates
 end
 
 local function show_message(title, message)
@@ -259,9 +261,8 @@ local function build_server_url(path)
     return "http://" .. host .. ":" .. tostring(port) .. path
 end
 
-local function build_server_start_command()
+local function build_server_start_command(python_path)
     local config = load_config()
-    local python_path = server_python_path()
     local server_host = tostring(config.settings.server_host or "127.0.0.1")
     local server_port = tostring(config.settings.server_port or 9123)
     return shell_quote(python_path)
@@ -336,14 +337,19 @@ local function ensure_server_running()
         return true
     end
 
-    local command = build_server_start_command()
-    append_debug_log("start server: " .. command)
-    run_server_start_command(command)
+    local candidates = server_python_candidates()
+    local candidate_count = #candidates
+    for index, python_path in ipairs(candidates) do
+        local command = build_server_start_command(python_path)
+        append_debug_log("start server via " .. python_path .. ": " .. command)
+        run_server_start_command(command)
 
-    for _ = 1, 50 do
-        sleep_short(0.1)
-        if server_is_healthy(0.2) then
-            return true
+        local attempts = index < candidate_count and 15 or 35
+        for _ = 1, attempts do
+            sleep_short(0.1)
+            if server_is_healthy(0.2) then
+                return true
+            end
         end
     end
 
