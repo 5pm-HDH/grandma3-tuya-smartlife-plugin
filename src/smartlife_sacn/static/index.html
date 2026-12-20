@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartLife sACN Bridge</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --panel-alt: #1e222e;
+    --border: #2a3040;
+    --text: #e6e9f2;
+    --muted: #8b93a7;
+    --accent: #4c8dff;
+    --accent-hover: #3a7af0;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 22px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 17px; font-weight: 600; }
+  .brand .ver { font-size: 12px; color: var(--muted); }
+  .status-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.ok { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot.warn { background: var(--amber); }
+  .dot.err { background: var(--red); }
+
+  nav.tabs {
+    display: flex;
+    gap: 4px;
+    padding: 0 22px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  nav.tabs button {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    padding: 10px 14px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  nav.tabs button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  main { max-width: 1120px; margin: 20px auto; padding: 0 20px 40px; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 16px;
+  }
+  .card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .card h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td {
+    text-align: left;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--panel-alt);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .btn:hover { background: #272c3c; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent-hover); }
+  .btn.danger { color: #fca5a5; border-color: #5b2329; background: #2c1518; }
+  .btn.danger:hover { background: #3f1b20; }
+  .btn.sm { padding: 4px 8px; font-size: 11px; }
+
+  .swatch {
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    border: 1px solid rgba(255,255,255,0.2);
+    display: inline-block;
+    vertical-align: middle;
+    background: #000;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .channels { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ch-chip {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .ch-chip b { color: var(--text); }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    align-items: end;
+  }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input[type="text"], input[type="number"], select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 7px 9px;
+    font-size: 13px;
+    width: 100%;
+  }
+  input[type="checkbox"] { transform: scale(1.1); accent-color: var(--accent); }
+  .check-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; }
+
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .dropzone.over { border-color: var(--accent); background: rgba(76, 141, 255, 0.08); }
+
+  .test-bar { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  .color-dot-btn {
+    width: 22px; height: 22px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.2);
+    cursor: pointer; padding: 0;
+  }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px;
+    background: #1f2937; border: 1px solid var(--border); color: var(--text);
+    padding: 10px 14px; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    display: none; max-width: 420px; z-index: 99;
+  }
+  .toast.error { border-color: var(--red); background: #2c1417; }
+  .toast.show { display: block; }
+  .ma3-box {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .ma3-box code { color: var(--text); background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+  .empty { text-align: center; color: var(--muted); padding: 24px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="dot" id="hdr-dot"></span>
+    <h1>SmartLife sACN Bridge</h1>
+    <span class="ver" id="hdr-ver"></span>
+  </div>
+  <div class="status-strip">
+    <span class="pill" id="sacn-pill">sACN: ...</span>
+    <span class="pill" id="pps-pill">0 pkt/s</span>
+    <span class="pill" id="src-pill">Source: none</span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="active" data-tab="patch">DMX Patch &amp; Monitor</button>
+  <button data-tab="devices">Devices &amp; Import</button>
+  <button data-tab="settings">Settings &amp; MA3 Setup</button>
+</nav>
+
+<main>
+  <!-- TAB 1: PATCH & LIVE MONITOR -->
+  <section id="tab-patch" class="tab-panel active">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2>DMX Patch &amp; Live Output</h2>
+          <p class="hint">Map grandMA3 sACN universes &amp; channels to your Tuya/SmartLife controllers.</p>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="number" id="auto-uni" min="1" max="63999" value="1" style="width:76px" title="Universe for auto-patch">
+          <button class="btn" id="btn-auto-patch">Auto-Patch All Devices</button>
+        </div>
+      </div>
+
+      <div id="patch-table-wrap"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2>Add / Edit DMX Patch</h2></div>
+      <form id="patch-form" class="form-grid">
+        <label class="field">
+          Device
+          <select id="p-device" required></select>
+        </label>
+        <label class="field">
+          Label
+          <input type="text" id="p-name" placeholder="e.g. Ceiling Strip 1">
+        </label>
+        <label class="field">
+          Universe (1-63999)
+          <input type="number" id="p-universe" min="1" max="63999" value="1" required>
+        </label>
+        <label class="field">
+          Start Address (1-512)
+          <input type="number" id="p-address" min="1" max="512" value="1" required>
+        </label>
+        <label class="field">
+          Mode
+          <select id="p-mode">
+            <option value="dimmer_rgb">Dimmer + RGB (4 ch)</option>
+            <option value="rgb">RGB (3 ch)</option>
+            <option value="dimmer_rgb_cct">Dimmer + RGB + White/CCT (6 ch)</option>
+          </select>
+        </label>
+        <div>
+          <button type="submit" class="btn primary" style="width:100%">Save Patch</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- TAB 2: DEVICES & IMPORT -->
+  <section id="tab-devices" class="tab-panel">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2>Import TinyTuya JSON</h2>
+          <p class="hint">Drop <b>snapshot.json</b> and/or <b>devices.json</b> from TinyTuya. Multiple files merge cleanly by Device ID.</p>
+        </div>
+      </div>
+      <div class="dropzone" id="dropzone">
+        <div>Drop <b>snapshot.json</b> or <b>devices.json</b> here, or click to browse</div>
+        <input type="file" id="file-input" accept=".json,application/json" multiple style="display:none">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2>Configured Devices</h2>
+          <p class="hint">Use the quick color buttons to verify Tuya LAN connectivity without grandMA3 running.</p>
+        </div>
+      </div>
+      <div id="devices-table-wrap"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2>Add / Edit Device Manually</h2></div>
+      <form id="device-form" class="form-grid">
+        <label class="field">Name<input type="text" id="d-name" required placeholder="Smart Wi-Fi RGB"></label>
+        <label class="field">Device ID<input type="text" id="d-id" required placeholder="bf..."></label>
+        <label class="field">IP Address<input type="text" id="d-ip" placeholder="192.168.1.64"></label>
+        <label class="field">Local Key<input type="text" id="d-key" placeholder="Leave blank to keep existing"></label>
+        <label class="field">Protocol Version
+          <select id="d-version">
+            <option value="3.4">3.4</option>
+            <option value="3.3">3.3</option>
+            <option value="3.5">3.5</option>
+            <option value="3.1">3.1</option>
+          </select>
+        </label>
+        <div><button type="submit" class="btn primary" style="width:100%">Save Device</button></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- TAB 3: SETTINGS & MA3 SETUP -->
+  <section id="tab-settings" class="tab-panel">
+    <div class="card">
+      <div class="card-header"><h2>sACN &amp; Bridge Settings</h2></div>
+      <form id="settings-form">
+        <div class="form-grid">
+          <label class="field">
+            sACN Bind IP
+            <input type="text" id="s-sacn-host" value="127.0.0.1" title="Use 127.0.0.1 for same PC, or 0.0.0.0 for remote console">
+          </label>
+          <label class="field">
+            sACN UDP Port
+            <input type="number" id="s-sacn-port" min="1" max="65535" value="5568">
+          </label>
+          <label class="field">
+            Min Update Interval (ms)
+            <input type="number" id="s-interval" min="10" max="5000" value="80">
+          </label>
+        </div>
+        <div style="margin-top:10px;">
+          <label class="check-row"><input type="checkbox" id="s-multicast"> Also join sACN multicast groups (off = unicast only, recommended)</label>
+          <label class="check-row"><input type="checkbox" id="s-blackout" checked> Turn Tuya power switch OFF when Dimmer/RGB reaches 0</label>
+          <label class="check-row" id="autostart-row" style="display:none"><input type="checkbox" id="s-autostart"> Start automatically when Windows starts</label>
+        </div>
+        <div style="margin-top:12px;">
+          <button type="submit" class="btn primary">Save &amp; Apply Live</button>
+        </div>
+      </form>
+      <p class="hint" style="margin-top:12px;">Config file: <span class="mono" id="cfg-path"></span></p>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2>grandMA3 sACN Unicast Setup</h2></div>
+      <div class="ma3-box">
+        <ol style="margin:0; padding-left:18px; line-height:1.8;">
+          <li>In grandMA3, patch standard <code>Generic LED - RGB</code> (3 ch) or <code>Dimmer + RGB</code> (4 ch) fixtures to match your DMX Patch table.</li>
+          <li>Open <b>Menu → Connector Configuration → DMX Protocols → sACN</b>.</li>
+          <li>Enable <b>sACN Output</b> and add a data row for your universe(s):
+            <ul>
+              <li><b>Mode:</b> <code>OutputUnicast</code></li>
+              <li><b>Destination IP:</b> <code id="ma3-dest-ip">127.0.0.1</code> (port <code>5568</code>)</li>
+              <li><b>Local Universe / sACN Universe:</b> match the Universe in the DMX Patch tab.</li>
+            </ul>
+          </li>
+          <li>Verify the top-right status pill turns green and shows active packets/sec from grandMA3.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let lastState = null;
+let settingsLoaded = false;
+
+function showToast(msg, isError = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => { el.className = 'toast'; }, 3500);
+}
+
+async function api(method, url, body) {
+  const opts = { method, headers: { 'Accept': 'application/json' } };
+  if (body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function workerBadge(w) {
+  if (!w) return `<span class="pill"><span class="dot"></span>idle</span>`;
+  const map = {
+    connected: ['ok', `connected (v${esc(w.active_version)})`],
+    connecting: ['warn', 'connecting...'],
+    reconnecting: ['err', 'reconnecting'],
+    offline_no_ip: ['err', 'no IP'],
+    idle: ['', 'idle'],
+  };
+  const [cls, label] = map[w.status] || ['', w.status];
+  const title = w.last_error ? ` title="${esc(w.last_error)}"` : '';
+  return `<span class="pill"${title}><span class="dot ${cls}"></span>${label}</span>`;
+}
+
+function renderHeader(s) {
+  document.getElementById('hdr-ver').textContent = 'v' + (s.version || '');
+  const sacn = s.sacn || {};
+  const dot = document.getElementById('hdr-dot');
+  const sacnPill = document.getElementById('sacn-pill');
+  if (sacn.listening) {
+    dot.className = 'dot ok';
+    sacnPill.innerHTML = `<span class="dot ok"></span>sACN ${esc(sacn.host)}:${esc(sacn.port)}`;
+  } else {
+    dot.className = 'dot err';
+    sacnPill.innerHTML = `<span class="dot err"></span>sACN error: ${esc(sacn.last_error || 'stopped')}`;
+  }
+  document.getElementById('pps-pill').textContent = `${sacn.packets_per_sec || 0} pkt/s`;
+  const activeUnis = (sacn.universes || []).filter(u => u.active);
+  if (activeUnis.length > 0) {
+    const names = [...new Set(activeUnis.map(u => `${u.source_name} (U${u.universe})`))].join(', ');
+    document.getElementById('src-pill').textContent = `Active: ${names}`;
+  } else {
+    document.getElementById('src-pill').textContent = 'Waiting for sACN...';
+  }
+}
+
+function renderPatches(s) {
+  const wrap = document.getElementById('patch-table-wrap');
+  const devMap = Object.fromEntries((s.devices || []).map(d => [d.id, d]));
+  const modes = s.fixture_modes || {};
+  const patches = s.patches || [];
+
+  // Update device dropdown only if option list changed
+  const sel = document.getElementById('p-device');
+  const sig = (s.devices || []).map(d => d.id + ':' + d.name).join('|');
+  if (sel.dataset.sig !== sig) {
+    const prev = sel.value;
+    sel.innerHTML = (s.devices || []).length
+      ? (s.devices || []).map(d => `<option value="${esc(d.id)}">${esc(d.name)} (${esc(d.ip || 'no IP')})</option>`).join('')
+      : '<option value="">Import devices first</option>';
+    if (prev && devMap[prev]) sel.value = prev;
+    sel.dataset.sig = sig;
+  }
+
+  if (!patches.length) {
+    wrap.innerHTML = `<div class="empty">No DMX patches yet. Import your TinyTuya JSON in the <b>Devices &amp; Import</b> tab, then click <b>Auto-Patch All Devices</b>.</div>`;
+    return;
+  }
+
+  const rows = patches.map(p => {
+    const dev = devMap[p.device_id] || {};
+    const worker = (s.workers || {})[p.device_id];
+    const live = (s.live_patches || {})[p.id] || {};
+    const modeInfo = modes[p.mode] || { channels: [], channel_count: 4 };
+    const endAddr = p.address + (modeInfo.channel_count || 4) - 1;
+    const chVals = live.channels || [];
+    const chHtml = (modeInfo.channels || []).map((chName, idx) =>
+      `<span class="ch-chip">${esc(chName[0])}:<b>${chVals[idx] ?? 0}</b></span>`
+    ).join('');
+    const hex = live.hex || (worker && worker.target_hex) || '#000000';
+
+    return `<tr>
+      <td><span class="swatch" style="background:${esc(hex)}"></span></td>
+      <td><b>${esc(p.name)}</b><div class="hint">${esc(dev.ip || 'No IP')} ${dev.model ? '· ' + esc(dev.model) : ''}</div></td>
+      <td class="mono">U${p.universe}.${p.address}–${endAddr}</td>
+      <td>${esc(modeInfo.label || p.mode)}</td>
+      <td><div class="channels">${chHtml}</div></td>
+      <td>${workerBadge(worker)}</td>
+      <td style="white-space:nowrap;">
+        <button class="btn sm" onclick="editPatch('${esc(p.id)}')">Edit</button>
+        <button class="btn sm danger" onclick="deletePatch('${esc(p.id)}')">Remove</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  wrap.innerHTML = `<table>
+    <thead><tr><th>Out</th><th>Fixture</th><th>DMX</th><th>Mode</th><th>Live Slots</th><th>Tuya Link</th><th></th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function renderDevices(s) {
+  const wrap = document.getElementById('devices-table-wrap');
+  const devices = s.devices || [];
+  if (!devices.length) {
+    wrap.innerHTML = `<div class="empty">No devices configured yet. Drop your TinyTuya <b>snapshot.json</b> or <b>devices.json</b> above.</div>`;
+    return;
+  }
+  const rows = devices.map(d => {
+    const worker = (s.workers || {})[d.id];
+    return `<tr>
+      <td><b>${esc(d.name)}</b><div class="hint mono">${esc(d.id)}</div></td>
+      <td class="mono">${esc(d.ip || '—')}</td>
+      <td>v${esc(d.version)}${d.model ? ' · ' + esc(d.model) : ''}${d.supports_white ? ' · CCT' : ''}</td>
+      <td>${workerBadge(worker)}</td>
+      <td>
+        <div class="test-bar">
+          <button class="color-dot-btn" style="background:#ef4444" title="Red" onclick="testDev('${esc(d.id)}',{action:'rgb',r:255,g:0,b:0})"></button>
+          <button class="color-dot-btn" style="background:#22c55e" title="Green" onclick="testDev('${esc(d.id)}',{action:'rgb',r:0,g:255,b:0})"></button>
+          <button class="color-dot-btn" style="background:#3b82f6" title="Blue" onclick="testDev('${esc(d.id)}',{action:'rgb',r:0,g:0,b:255})"></button>
+          <button class="color-dot-btn" style="background:#ffffff" title="White" onclick="testDev('${esc(d.id)}',{action:'rgb',r:255,g:255,b:255})"></button>
+          <button class="btn sm" onclick="testDev('${esc(d.id)}',{action:'off'})">Off</button>
+        </div>
+      </td>
+      <td style="white-space:nowrap;">
+        <button class="btn sm" onclick="editDevice('${esc(d.id)}')">Edit</button>
+        <button class="btn sm danger" onclick="deleteDevice('${esc(d.id)}')">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  wrap.innerHTML = `<table>
+    <thead><tr><th>Device</th><th>IP</th><th>Info</th><th>Status</th><th>Quick Test</th><th></th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function renderSettings(s) {
+  document.getElementById('cfg-path').textContent = s.config_path || '';
+  document.getElementById('ma3-dest-ip').textContent = s.settings.sacn_host === '0.0.0.0' ? '<Lighting PC IP>' : s.settings.sacn_host;
+  if (!settingsLoaded) {
+    document.getElementById('s-sacn-host').value = s.settings.sacn_host;
+    document.getElementById('s-sacn-port').value = s.settings.sacn_port;
+    document.getElementById('s-interval').value = s.settings.min_update_interval_ms;
+    document.getElementById('s-multicast').checked = !!s.settings.sacn_multicast;
+    document.getElementById('s-blackout').checked = !!s.settings.blackout_turns_off;
+    if (s.autostart && s.autostart.supported) {
+      document.getElementById('autostart-row').style.display = 'flex';
+      document.getElementById('s-autostart').checked = !!s.autostart.enabled;
+    }
+    settingsLoaded = true;
+  }
+}
+
+async function pollStatus() {
+  try {
+    const data = await api('GET', '/api/status');
+    lastState = data;
+    renderHeader(data);
+    renderPatches(data);
+    renderDevices(data);
+    renderSettings(data);
+  } catch (err) {
+    document.getElementById('hdr-dot').className = 'dot err';
+    document.getElementById('sacn-pill').textContent = 'Bridge disconnected';
+  }
+}
+
+// Tabs
+document.querySelectorAll('nav.tabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// Forms & actions
+document.getElementById('patch-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const device_id = document.getElementById('p-device').value;
+  if (!device_id) return showToast('Select a device first', true);
+  const dev = (lastState?.devices || []).find(d => d.id === device_id);
+  const payload = {
+    id: device_id,
+    device_id,
+    name: document.getElementById('p-name').value.trim() || (dev ? dev.name : device_id),
+    universe: Number(document.getElementById('p-universe').value),
+    address: Number(document.getElementById('p-address').value),
+    mode: document.getElementById('p-mode').value,
+    enabled: true,
+  };
+  try {
+    await api('POST', '/api/patches', payload);
+    showToast('Saved DMX patch');
+    await pollStatus();
+  } catch (err) { showToast(err.message, true); }
+});
+
+document.getElementById('btn-auto-patch').addEventListener('click', async () => {
+  const universe = Number(document.getElementById('auto-uni').value) || 1;
+  try {
+    const res = await api('POST', '/api/patches/auto', { universe, mode: 'auto' });
+    showToast(res.count ? `Auto-patched ${res.count} device(s) on U${universe}` : 'All devices are already patched');
+    await pollStatus();
+  } catch (err) { showToast(err.message, true); }
+});
+
+window.editPatch = id => {
+  const p = (lastState?.patches || []).find(x => x.id === id);
+  if (!p) return;
+  document.getElementById('p-device').value = p.device_id;
+  document.getElementById('p-name').value = p.name;
+  document.getElementById('p-universe').value = p.universe;
+  document.getElementById('p-address').value = p.address;
+  document.getElementById('p-mode').value = p.mode;
+};
+
+window.deletePatch = async id => {
+  try {
+    await api('DELETE', '/api/patches/' + encodeURIComponent(id));
+    showToast('Removed patch');
+    await pollStatus();
+  } catch (err) { showToast(err.message, true); }
+};
+
+document.getElementById('device-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const payload = {
+    name: document.getElementById('d-name').value.trim(),
+    id: document.getElementById('d-id').value.trim(),
+    ip: document.getElementById('d-ip').value.trim(),
+    key: document.getElementById('d-key').value.trim(),
+    version: document.getElementById('d-version').value,
+  };
+  try {
+    await api('POST', '/api/devices', payload);
+    showToast(`Saved ${payload.name}`);
+    document.getElementById('d-key').value = '';
+    await pollStatus();
+  } catch (err) { showToast(err.message, true); }
+});
+
+window.editDevice = id => {
+  const d = (lastState?.devices || []).find(x => x.id === id);
+  if (!d) return;
+  document.getElementById('d-name').value = d.name;
+  document.getElementById('d-id').value = d.id;
+  document.getElementById('d-ip').value = d.ip || '';
+  document.getElementById('d-key').value = '';
+  document.getElementById('d-version').value = d.version || '3.4';
+};
+
+window.deleteDevice = async id => {
+  try {
+    await api('DELETE', '/api/devices/' + encodeURIComponent(id));
+    showToast('Deleted device');
+    await pollStatus();
+  } catch (err) { showToast(err.message, true); }
+};
+
+window.testDev = async (id, payload) => {
+  try {
+    await api('POST', '/api/devices/' + encodeURIComponent(id) + '/test', payload);
+    showToast('Test command sent');
+  } catch (err) { showToast(err.message, true); }
+};
+
+// Drag & Drop JSON import
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('file-input');
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('over'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('over'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('over');
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', e => { handleFiles(e.target.files); fileInput.value = ''; });
+
+async function handleFiles(fileList) {
+  let totalAdded = 0, totalUpdated = 0;
+  for (const file of fileList) {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await api('POST', '/api/import', { data: parsed });
+      totalAdded += res.added;
+      totalUpdated += res.updated;
+    } catch (err) {
+      showToast(`${file.name}: ${err.message}`, true);
+      return;
+    }
+  }
+  showToast(`Imported devices (+${totalAdded} new, ${totalUpdated} updated)`);
+  await pollStatus();
+}
+
+// Settings save
+document.getElementById('settings-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('POST', '/api/settings', {
+      sacn_host: document.getElementById('s-sacn-host').value.trim(),
+      sacn_port: Number(document.getElementById('s-sacn-port').value),
+      min_update_interval_ms: Number(document.getElementById('s-interval').value),
+      sacn_multicast: document.getElementById('s-multicast').checked,
+      blackout_turns_off: document.getElementById('s-blackout').checked,
+    });
+    if (document.getElementById('autostart-row').style.display !== 'none') {
+      await api('POST', '/api/autostart', { enabled: document.getElementById('s-autostart').checked });
+    }
+    showToast('Settings applied');
+    await pollStatus();
+  } catch (err) { showToast(err.message, true); }
+});
+
+pollStatus();
+setInterval(pollStatus, 500);
+</script>
+</body>
+</html>

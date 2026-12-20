@@ -1,179 +1,87 @@
-# SmartLife RGB grandMA3 Plugin
+# SmartLife sACN Bridge (for grandMA3)
 
-This repository contains a grandMA3 onPC plugin that controls Tuya/SmartLife WiFi RGB controllers over LAN by calling a local Python helper built on top of [TinyTuya](https://github.com/jasonacox/tinytuya).
+A standalone **sACN (ANSI E1.31) → Tuya/SmartLife** bridge designed for **grandMA3** on Windows and macOS.
 
-The Lua plugin talks to a small local Python HTTP server on `127.0.0.1`, which avoids shell quoting issues across macOS and Windows and keeps live action commands responsive.
+Instead of running a fragile Lua plugin that spawns Python from inside grandMA3, you simply patch normal RGB fixtures in grandMA3, send **sACN Unicast** to `127.0.0.1:5568`, and let this lightweight tray app drive your Tuya/SmartLife controllers over persistent LAN connections.
 
-The plugin sends `POST /dispatch` first and only starts the local server if that request fails. Once the server is up, subsequent calls go straight to the local HTTP endpoint.
+## Key Features
 
-The plugin supports two setup paths:
+- **Zero grandMA3 plugin required**: Patch standard `Generic RGB` (3 ch), `Dimmer + RGB` (4 ch), or `Dimmer + RGB + White/CCT` (6 ch) fixtures and use MA3’s real color picker, dimmer faders, cues, fade times, and phasers.
+- **sACN Unicast (`127.0.0.1:5568`)**: Runs cleanly alongside grandMA3 onPC on the same Windows PC with no Art-Net port 6454 collisions and no WiFi broadcast/multicast spam (optional multicast is also supported).
+- **Single-file Windows `.exe` + System Tray**: No Python, `.venv`, or `C:\ProgramData` admin permissions required on the lighting PC. Includes a **Start with Windows** toggle (`HKCU\...\Run`).
+- **Built-in Web UI (`http://127.0.0.1:8080`)**:
+  - Drag-and-drop TinyTuya `snapshot.json` and/or `devices.json` (merges cleanly by Device ID and properly reads both `"ver"` and `"version"`).
+  - One-click **Auto-Patch** or per-fixture Universe/Address/Mode patching with overlap protection.
+  - Live DMX slot monitor, output color swatches, quick test buttons, and per-device Tuya connection badges.
+- **Per-device persistent Tuya workers**: Each controller gets its own persistent TCP connection (`socketPersistent=True` + keep-alive heartbeats + auto-reconnect) and "latest frame wins" rate limiting, so one offline bulb never slows down the others.
 
-- import a prebuilt TinyTuya `snapshot.json`
-- add devices manually with IP, device ID, local key, and protocol version
+---
 
-## Prerequisites
+## Requirements
 
-Before using this plugin, complete the TinyTuya setup flow so you have the device information it exports.
+- **grandMA3** with unlocked parameters (e.g., 2Port/4Port/8Port Node, Command Wing, or console) so sACN output is active.
+- Tuya/SmartLife LAN credentials (`id`, `key`, `ip`, `ver`) exported once via [TinyTuya](https://github.com/jasonacox/tinytuya) (`snapshot.json` and/or `devices.json`).
 
-- TinyTuya project: https://github.com/jasonacox/tinytuya
-- Run the TinyTuya setup flow first
-- Obtain the exported `devices.json` / `snapshot.json`
-- Import `snapshot.json` into this plugin, or copy the IP / device ID / local key into a manual device entry
+---
 
-The TinyTuya cloud/setup workflow is intentionally not duplicated here.
+## Quick Start (Windows)
 
-## Files
+1. Download `SmartLifeSACN.exe` from the **GitHub Actions** build artifacts (or build it locally — see below).
+2. Double-click `SmartLifeSACN.exe`.
+   - On first run, it opens the Web UI at `http://127.0.0.1:8080` and sits in the Windows system tray.
+   - Config and logs are stored in `%APPDATA%\SmartLifeSACN\` (no admin rights needed).
+3. In the **Devices & Import** tab, drop your TinyTuya `snapshot.json` (and optionally `devices.json`).
+4. In the **DMX Patch & Monitor** tab, click **Auto-Patch All Devices** (or assign universes/addresses manually).
+5. In **Settings**, enable **Start automatically when Windows starts** if you want it running on every boot.
 
-- `smartlife_rgb/smartlife_rgb.xml`
-- `smartlife_rgb/smartlife_rgb.lua`
-- `smartlife_rgb/smartlife_bridge.py`
-- `install.sh`
-- `install.bat`
+### grandMA3 sACN Unicast Setup
 
-## Install
+1. Patch matching fixtures in grandMA3 (`Dimmer + RGB` = 4 ch, `RGB` = 3 ch, `Dimmer + RGB + White/CCT` = 6 ch).
+2. Open **Menu → Connector Configuration → DMX Protocols → sACN**.
+3. Enable **sACN Output** and add a row:
+   - **Mode**: `OutputUnicast`
+   - **Destination IP**: `127.0.0.1` (if running on the same Windows PC as onPC) or the bridge PC’s LAN IP (set sACN Bind IP to `0.0.0.0` in Settings if remote).
+   - **Local Universe / sACN Universe**: match the universe in the bridge’s DMX Patch tab.
+4. Check the top-right badge in the Web UI — it will show active packets/sec from grandMA3.
 
-Use the install helper for your platform.
+---
 
-macOS / Linux:
-
-```bash
-./install.sh
-```
-
-Windows:
-
-```bat
-install.bat
-```
-
-On Windows, you may need to run `install.bat` from an elevated Command Prompt or PowerShell session if writing to `C:\ProgramData` is blocked by permissions.
-
-The installer copies the plugin into your grandMA3 user plugin directory, creates a plugin-local Python virtualenv, installs TinyTuya into that virtualenv, and updates the plugin config so grandMA3 uses that interpreter.
-
-Default macOS target:
-
-`$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/`
-
-Default Windows target:
-
-`C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\`
-
-If needed, override the target base or Python executable.
-
-macOS / Linux:
+## Running from Source / Development
 
 ```bash
-GMA3_PLUGIN_BASE="$HOME/MALightingTechnology/gma3_library/datapools/plugins" ./install.sh
-PYTHON_BIN=/opt/homebrew/bin/python3 ./install.sh
+# Using uv (recommended)
+uv venv
+uv pip install -e ".[dev]"
+uv run smartlife-sacn --open
+
+# Headless mode (no system tray)
+uv run smartlife-sacn --no-tray --open
 ```
 
-Windows:
-
-```bat
-set GMA3_PLUGIN_BASE=C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins
-set PYTHON_BIN=py
-install.bat
-```
-
-Then import the plugin XML from grandMA3 onPC if it is not already present.
-
-## Python virtualenv
-
-The plugin is designed to use a dedicated virtualenv inside the installed plugin folder:
+### Run Tests
 
 ```bash
-$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/.venv
+uv run pytest -v
 ```
+
+### Build Windows `.exe` Locally
 
 On Windows:
 
-```bat
-C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\.venv
+```powershell
+python -m pip install -e ".[dev]"
+pyinstaller --clean --noconfirm packaging\SmartLifeSACN.spec
+# Output: dist\SmartLifeSACN.exe
 ```
 
-That avoids Homebrew's externally-managed system Python restrictions and keeps the dependency isolated to this plugin.
+Or push to `main` / trigger the **Build & Test** workflow in GitHub Actions to download a freshly built `SmartLifeSACN.exe`.
 
-The install helper configures `settings.python` in `smartlife_rgb_config.json` to point at:
+---
 
-```bash
-$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/.venv/bin/python
-```
+## Fixture Modes
 
-On Windows:
-
-```bat
-C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\.venv\Scripts\python.exe
-```
-
-On Windows, the plugin will try `pythonw.exe` from the same virtualenv first so the local helper server can start without opening a visible console window. If that does not work on a given machine, it automatically falls back to `python.exe`.
-
-You normally do not need to install `pythonw` separately. A standard Windows CPython installation includes it, and a normal virtualenv created from that installation usually exposes it here:
-
-```bat
-C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\.venv\Scripts\pythonw.exe
-```
-
-If `pythonw.exe` is missing, recreate the virtualenv from a standard Python.org Windows installation and rerun `install.bat`.
-
-If you want to create the venv manually, the steps are:
-
-```bash
-python3 -m venv "$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/.venv"
-"$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/.venv/bin/python" -m pip install --upgrade pip
-"$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/.venv/bin/python" -m pip install tinytuya
-```
-
-If grandMA3 ever points at the wrong interpreter, run the plugin and use `Set Python path`, or call:
-
-```text
-Plugin "SmartLife RGB" "set_python path='$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/.venv/bin/python'"
-```
-
-## Runtime behavior
-
-- The plugin talks to a local HTTP server on `127.0.0.1:9123` by default.
-- Live action commands such as `on`, `off`, `rgb`, and `white` are handled through that local server.
-- The plugin tries the dispatch request first and only performs server startup if the request fails.
-- On Windows, server startup prefers `pythonw.exe` and falls back to `python.exe` if needed.
-
-## Logs
-
-Useful log files:
-
-- plugin debug log:
-  - macOS / Linux: `$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/smartlife_rgb_debug.log`
-  - Windows: `C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\smartlife_rgb_debug.log`
-- Python helper server log:
-  - macOS / Linux: `$HOME/MALightingTechnology/gma3_library/datapools/plugins/smartlife_rgb/smartlife_bridge_server.log`
-  - Windows: `C:\ProgramData\MALightingTechnology\gma3_library\datapools\plugins\smartlife_rgb\smartlife_bridge_server.log`
-
-## Interactive use
-
-Run the plugin with no arguments to open a menu:
-
-- list devices
-- import `snapshot.json`
-- add a manual device
-- choose the active device
-- turn devices on/off
-- set RGB
-- set white mode
-- fetch device status
-
-## Macro / command line use
-
-Examples:
-
-```text
-Plugin "SmartLife RGB" "list"
-Plugin "SmartLife RGB" "import_snapshot path='/Users/me/snapshot.json'"
-Plugin "SmartLife RGB" "add_manual name='LED Strip' ip=192.168.1.60 id=abc key=xyz version=3.3"
-Plugin "SmartLife RGB" "select device='LED Strip'"
-Plugin "SmartLife RGB" "on device='LED Strip'"
-Plugin "SmartLife RGB" "off device='LED Strip'"
-Plugin "SmartLife RGB" "rgb device='LED Strip' r=255 g=0 b=0"
-Plugin "SmartLife RGB" "white device='LED Strip' brightness=100 temp=20"
-Plugin "SmartLife RGB" "status device='LED Strip'"
-```
-
-If `device=...` is omitted, the active device is used.
+| Mode | Channels | Channel Layout |
+|---|---|---|
+| `dimmer_rgb` | 4 | `1: Dimmer`, `2: Red`, `3: Green`, `4: Blue` |
+| `rgb` | 3 | `1: Red`, `2: Green`, `3: Blue` |
+| `dimmer_rgb_cct` | 6 | `1: Dimmer`, `2: Red`, `3: Green`, `4: Blue`, `5: White`, `6: CCT (Warm→Cool)` |
